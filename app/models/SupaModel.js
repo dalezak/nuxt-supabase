@@ -170,7 +170,11 @@ export default class SupaModel extends Model {
   //   - a boolean `ignoreDuplicates` (legacy positional shortcut), OR
   //   - an object `{ ignoreDuplicates, returning }`
   //     - `ignoreDuplicates` — do nothing on conflict (don't overwrite)
-  //     - `returning` — fetch the upserted row back via .select().single()
+  //     - `returning` — fetch the upserted row back via .select().maybeSingle()
+  //
+  // With BOTH, the result says whether this call created the row: the row
+  // when it was inserted, null when it already existed (`do nothing` returns
+  // no rows). That's the race-proof "first time only" check, no prior read.
   //
   // Without `returning`, returns nothing (avoids a separate RLS select).
   // Throws on error in either mode.
@@ -181,7 +185,7 @@ export default class SupaModel extends Model {
     const Supabase = useSupabaseClient();
     let query = Supabase.from(table).upsert(values, { onConflict, ignoreDuplicates });
     if (returning) {
-      const { data, error } = await query.select().single();
+      const { data, error } = await query.select().maybeSingle();
       if (error) {
         consoleError("SupaModel.upsertModel", table, error);
         throw error;
