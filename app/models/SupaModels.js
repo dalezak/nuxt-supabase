@@ -89,7 +89,10 @@ export default class SupaModels extends Models {
   //               and PostgREST FK shorthand e.g. 'inviter:users!inviter_id(id, name)'.
   //   limit     — max rows to return, default 10
   //   offset    — row offset for pagination, default 0
-  //   order     — 'column:asc' or 'column:desc', e.g. 'created_at:desc'
+  //   order     — 'column:asc' or 'column:desc', e.g. 'created_at:desc'. Comma-separate
+  //               for more columns, applied in order: 'created_at:desc,id:desc'. A paged
+  //               list needs a unique last column, or tied rows can repeat or go
+  //               missing between pages.
   //   where     — array of [column, operator, value] triples, e.g.:
   //                 [['name', 'eq', 'Alice'], ['age', 'gte', 18]]
   //               Operator is looked up directly on the Supabase query builder,
@@ -124,10 +127,10 @@ export default class SupaModels extends Models {
       query = query.or(or);
     }
     if (order) {
-      let sorting = order.split(":");
-      let ordering = sorting.at(0);
-      let ascending = sorting.length > 1 && sorting.at(1) == "asc";
-      query = query.order(ordering, { ascending: ascending })
+      for (const clause of order.split(",")) {
+        const [column, direction] = clause.trim().split(":");
+        query = query.order(column, { ascending: direction === "asc" });
+      }
     }
     const { data: rows, error } = await query;
     if (error) {

@@ -119,6 +119,14 @@ describe('SupaModels.loadModels()', () => {
       expect(builder.order).toHaveBeenCalledWith('created_at', { ascending: false })
     })
 
+    it('applies several columns in order', async () => {
+      await SupaModels.loadModels(TestCollection, TestModel, 'tests', { order: 'created_at:desc, id:asc' })
+      expect(builder.order.mock.calls).toEqual([
+        ['created_at', { ascending: false }],
+        ['id', { ascending: true }],
+      ])
+    })
+
     it('does not call order when not specified', async () => {
       await SupaModels.loadModels(TestCollection, TestModel, 'tests')
       expect(builder.order).not.toHaveBeenCalled()
