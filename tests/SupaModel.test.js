@@ -162,7 +162,7 @@ describe('SupaModel.upsertModel()', () => {
 
     expect(builder.upsert).toHaveBeenCalled()
     expect(builder.select).toHaveBeenCalled()
-    expect(builder.single).toHaveBeenCalled()
+    expect(builder.maybeSingle).toHaveBeenCalled()
     expect(result).toEqual(row)
   })
 
