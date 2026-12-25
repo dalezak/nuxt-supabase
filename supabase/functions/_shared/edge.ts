@@ -74,11 +74,35 @@ export function verifyServiceRole(req: Request): ServiceRoleOk | AuthFail {
   return { ok: true, supabaseAdmin };
 }
 
+// The payload of a JWT, unverified: only read it AFTER Supabase has accepted
+// the token (verifyAuth calls getUser first). Null if it isn't a JWT.
+export function jwtClaims(token: string): Record<string, any> | null {
+  try {
+    const part = token.replace(/^Bearer\s+/i, "").split(".")[1];
+    if (!part) return null;
+    const base64 = part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "=");
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return null;
+  }
+}
+
+export type VerifyAuthOptions = {
+  // Accept tokens Supabase Auth's OAuth 2.1 server issued to a third-party
+  // client (they carry a `client_id` claim). Off by default: such a token is
+  // the user's identity in someone else's hands, and most functions (AI calls
+  // that spend the user's budget, account deletion, writes) are for the app
+  // itself. Turn it on only for a function written for connectors.
+  allowOAuthClients?: boolean;
+};
+
 // Verify the request's Authorization header. On success returns Supabase
 // clients (admin = service role, user = scoped to caller's JWT) plus the
 // authenticated user. On failure returns a 401 Response — caller should
-// early-return it.
-export async function verifyAuth(req: Request): Promise<AuthOk | AuthFail> {
+// early-return it. Tokens issued to OAuth clients get a 403 unless
+// `allowOAuthClients` is set.
+export async function verifyAuth(req: Request, options: VerifyAuthOptions = {}): Promise<AuthOk | AuthFail> {
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) {
     return { ok: false, response: errorResponse("Missing authorization header", 401) };
@@ -93,6 +117,10 @@ export async function verifyAuth(req: Request): Promise<AuthOk | AuthFail> {
   const { data: { user }, error } = await supabaseUser.auth.getUser();
   if (error || !user) {
     return { ok: false, response: errorResponse("Unauthorized", 401) };
+  }
+
+  if (!options.allowOAuthClients && jwtClaims(authHeader)?.client_id) {
+    return { ok: false, response: errorResponse("This isn't available to connected apps.", 403) };
   }
 
   return { ok: true, user, supabaseAdmin, supabaseUser };
@@ -159,8 +187,10 @@ export async function startOfUserDay(supabaseAdmin: any, userId: string): Promis
       +parts.year, +parts.month - 1, +parts.day,
       +parts.hour, +parts.minute, +parts.second,
     );
-    // Sub-second noise only — the wall clock is read to the second.
-    const offset = Math.round((wall - now.getTime()) / 1000) * 1000;
+    // Zone offsets are whole minutes; round to the minute. (Rounding to the
+    // second kept up to a second of the ms the wall clock drops, so the day
+    // could "start" at 00:00:01.)
+    const offset = Math.round((wall - now.getTime()) / 60_000) * 60_000;
     const midnight = Date.UTC(+parts.year, +parts.month - 1, +parts.day, 0, 0, 0);
     return new Date(midnight - offset).toISOString();
   } catch {
